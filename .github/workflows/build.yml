@@ -6,27 +6,26 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install SDL2
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libsdl2-dev
-
-      - name: Install Zig
-        uses: mlugg/setup-zig@v2
+      - name: Set up QEMU for ARM64
+        uses: docker/setup-qemu-action@v3
         with:
-          version: 0.14.0
+          platforms: arm64
 
-      - name: Compile for ArkOS (ARM64 / glibc 2.30)
+      - name: Compile for ArkOS (ARM64)
         run: |
           mkdir -p dist/arca_box
-          zig cc arca_box.c -target aarch64-linux-gnu.2.30 -O3 \
-            $(sdl2-config --cflags) -L/usr/lib/aarch64-linux-gnu -lSDL2 -lm \
-            -o dist/arca_box/arca_box
-          chmod +x dist/arca_box/arca_box
+          docker run --rm --platform linux/arm64 \
+            -v "${{ github.workspace }}:/work" -w /work \
+            ubuntu:18.04 bash -c "
+              apt-get update &&
+              apt-get install -y gcc libsdl2-dev &&
+              gcc arca_box.c -O3 -o dist/arca_box/arca_box -lSDL2 -lm &&
+              chmod +x dist/arca_box/arca_box
+            "
 
       - name: Create ArkOS launcher script
         run: |
