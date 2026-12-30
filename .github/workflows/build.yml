@@ -1,0 +1,61 @@
+name: Build ArcaBox for R36S
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install SDL2
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsdl2-dev
+
+      - name: Install Zig
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.0
+
+      - name: Compile for ArkOS (ARM64 / glibc 2.30)
+        run: |
+          mkdir -p dist/arca_box
+          zig cc arca_box.c -target aarch64-linux-gnu.2.30 -O3 \
+            $(sdl2-config --cflags) -L/usr/lib/aarch64-linux-gnu -lSDL2 -lm \
+            -o dist/arca_box/arca_box
+          chmod +x dist/arca_box/arca_box
+
+      - name: Create ArkOS launcher script
+        run: |
+          cat << 'EOF' > dist/ArcaBox.sh
+          #!/bin/bash
+          XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+
+          if [ -d "/opt/system/Tools/PortMaster/" ]; then
+            controlfolder="/opt/system/Tools/PortMaster"
+          elif [ -d "/opt/tools/PortMaster/" ]; then
+            controlfolder="/opt/tools/PortMaster"
+          elif [ -d "$XDG_DATA_HOME/PortMaster/" ]; then
+            controlfolder="$XDG_DATA_HOME/PortMaster"
+          else
+            controlfolder="/roms/ports/PortMaster"
+          fi
+
+          [ -f "$controlfolder/control.txt" ] && source "$controlfolder/control.txt"
+
+          GAMEDIR="/roms/ports/arca_box"
+          [ -d "/roms2/ports/arca_box" ] && GAMEDIR="/roms2/ports/arca_box"
+
+          cd "$GAMEDIR"
+          ./arca_box > "$GAMEDIR/log.txt" 2>&1
+          EOF
+          chmod +x dist/ArcaBox.sh
+
+      - name: Upload R36S Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: arca_box_r36s
+          path: dist/
